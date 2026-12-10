@@ -1,0 +1,14 @@
+# LogiBench task data is de-identified customer mail marked "never in training corpora":
+# it is downloaded at run time with `harbor download`, never committed.
+task/
+tasks/
+*.sql.gz
+*.sqlite
+documents/
+jobs/
+runs/raw/
+.env
+.env.*
+__pycache__/
+.venv/
+.DS_Store
