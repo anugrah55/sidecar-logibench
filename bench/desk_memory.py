@@ -135,10 +135,39 @@ def subject_key(subject: str) -> str:
     return re.sub(r"\s+", " ", text).strip().lower()
 
 
+def same_job(a: str, b: str, min_root: int = 15) -> bool:
+    """Two subjects name one job when they match or one is the other plus a suffix after a separator
+    ("subject" and "subject || SRN-123"); "rate request for air" and "rate request for air export" do not."""
+    if a == b:
+        return True
+    short, long = sorted((a, b), key=len)
+    return (len(short) >= min_root and long.startswith(short)
+            and not long[len(short)].isalnum())
+
+
+def subject_families(mails: list[Mail], min_root: int = 15) -> dict[str, list[Mail]]:
+    """Mails grouped by normalised subject; a subject that extends a shorter one already seen
+    (a ticket number appended, say) joins that shorter subject's family."""
+    keys = sorted({subject_key(m.subject) for m in mails}, key=lambda k: (len(k), k))
+    root: dict[str, str] = {}
+    roots: list[str] = []
+    for key in keys:
+        parent = next((r for r in roots if len(r) >= min_root and key.startswith(r)), None)
+        root[key] = parent or key
+        if parent is None:
+            roots.append(key)
+    families: dict[str, list[Mail]] = collections.defaultdict(list)
+    for m in mails:
+        key = root[subject_key(m.subject)]
+        if len(key) >= 6:
+            families[key].append(m)
+    return families
+
+
 _CURRENCY = r"(?:inr|rs\.?|₹|usd|us\$|\$|eur|€|gbp|£|aed|sar|kwd|qar|omr|bhd|sgd|cny|rmb|jpy|thb|myr)"
 _AMOUNT = r"\d{1,3}(?:[,\s]\d{2,3})+(?:\.\d+)?|\d+(?:\.\d+)?"
 PRICE = re.compile(rf"(?:{_CURRENCY}\s*[:\-]?\s*(?:{_AMOUNT}))|(?:(?:{_AMOUNT})\s*/?-?\s*{_CURRENCY}\b)"
-                   r"|(?:\b(?:per\s+kg|/\s*kg|per\s+cbm|/\s*cbm|per\s+container|/\s*cntr)\b)", re.I)
+                   r"|(?:\b\d[\d,]*(?:\.\d+)?\s*(?:/-)?\s*(?:/|per)\s*(?:kg|kgs|cbm|container|cntr|shipment|awb)\b)", re.I)
 DECLINE = re.compile(r"\b(regret|unable to (?:quote|offer|assist|handle)|not able to (?:quote|offer)"
                      r"|cannot (?:quote|offer)|can't (?:quote|offer)|no service|not serviceable"
                      r"|we do not (?:handle|serve)|not possible)\b", re.I)
@@ -160,9 +189,7 @@ def own_text(mail: Mail) -> str:
 
 # Offers often come as an attachment: "Please find attached rates for BOM-DMM".
 OFFER = re.compile(r"\b(?:(?:find|see|enclosed|attached|attaching)\s+(?:\w+\s+){0,3}?(?:rates?|quote|quotation|offer|tariff)\b"
-                   r"|(?:rates?|quote|quotation|offer|tariff)\s+(?:is\s+|are\s+)?(?:attached|enclosed)"
-                   r"|our (?:best |revised |updated )?(?:rates?|offer|quote|quotation)\b"
-                   r"|(?:revised|updated) (?:rates?|offer|quote|quotation)\b)", re.I)
+                   r"|(?:rates?|quote|quotation|offer|tariff)\s+(?:is\s+|are\s+)?(?:attached|enclosed))", re.I)
 
 
 def is_priced(mail: Mail) -> bool:
@@ -218,7 +245,7 @@ class Job:
         return source.subject + " " + re.sub(r"\s+", " ", own_text(source))[:1500]
 
 
-def extract_jobs(mails: list[Mail], desk: str) -> list[Job]:
+def extract_jobs(mails: list[Mail], desk: str, offer_window: timedelta = timedelta(days=7)) -> list[Job]:
     families: dict[str, list[Mail]] = collections.defaultdict(list)
     for m in mails:
         key = subject_key(m.subject)
@@ -254,7 +281,7 @@ def extract_jobs(mails: list[Mail], desk: str) -> list[Job]:
         quotes: list[Mail] = []
         for m in thread:
             o = org(m.sender)
-            if o in asked and m.date > asked_at[o]:
+            if o in asked and asked_at[o] < m.date <= asked_at[o] + offer_window:
                 replies[o].append(m)
                 if o not in priced and is_priced(m):
                     priced[o] = m
@@ -352,6 +379,114 @@ def backtest(jobs: list[Job], ks=(1, 3, 5), min_history: int = 10) -> dict:
             "jobs": evaluated}
 
 
+# ---------------------------------------------------------------- the memory the agent reads
+
+_REQUEST_SUBJECT = re.compile(r"\b(quote|quotation|rates?|charges|rfq|enquiry|inquiry|price|pricing|cost|freight)\b", re.I)
+
+
+def customer_requests(mails: list[Mail], desk: str, suppliers: set[str]) -> dict[str, list[tuple[str, list[Mail]]]]:
+    """Threads an outside party opened by asking the desk for a price, grouped by that party."""
+    families: dict[str, list[Mail]] = collections.defaultdict(list)
+    for m in mails:
+        families[subject_key(m.subject)].append(m)
+    found: dict[str, list[tuple[str, list[Mail]]]] = collections.defaultdict(list)
+    for key, thread in families.items():
+        thread.sort(key=lambda m: m.date)
+        first = thread[0]
+        who = org(first.sender)
+        if who in ("", desk) or who in suppliers or not any(org(x) == desk for x in first.to + first.cc):
+            continue
+        body = own_text(first)[len(first.subject) + 1:]
+        if _REQUEST_SUBJECT.search(first.subject) or REQUEST.search(body):
+            found[who].append((key, thread))
+    return found
+
+
+def _short(text: str, n: int) -> str:
+    text = re.sub(r"\s+", " ", text).strip()
+    return text if len(text) <= n else text[: n - 1].rstrip() + "…"
+
+
+def _day(d: datetime) -> str:
+    return d.strftime("%Y-%m-%d")
+
+
+def render_memory(mails: list[Mail], jobs: list[Job], desk: str, max_customers: int = 40,
+                  max_requests: int = 25) -> str:
+    start, end = min(m.date for m in mails), max(m.date for m in mails)
+    panel = collections.Counter(s for j in jobs for s in j.asked)
+    lines = [
+        "## Desk memory",
+        "",
+        f"Compiled before this run from the company's own mailbox history: {len(mails)} distinct messages "
+        f"dated {_day(start)} to {_day(end)}, the same history the mail tools show before the first event. "
+        "A job below is a subject under which the desk asked an outside company for rates. "
+        "Use it the way you would use a colleague's notes, and check details in the mailbox when they matter.",
+        "",
+        "### Suppliers this desk asks for rates",
+        "",
+        "| Supplier | Jobs asked | Replied | Priced | Last asked | Desk writes to | Priced replies came from |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for supplier, n in panel.most_common():
+        mine = [j for j in jobs if supplier in j.asked]
+        replied = sum(supplier in j.replies for j in mine)
+        priced = [j for j in mine if supplier in j.priced]
+        to = collections.Counter(a for j in mine for a in j.asked[supplier]).most_common(3)
+        offer_from = collections.Counter(j.priced[supplier].sender for j in priced).most_common(3)
+        lines.append(f"| {supplier} | {n} | {replied} | {len(priced)} | {_day(max(j.asked_at[supplier] for j in mine))} "
+                     f"| {', '.join(a for a, _ in to)} | {', '.join(a for a, _ in offer_from) or '—'} |")
+    lines += ["", "Recent requests per supplier (date, subject, priced or not):", ""]
+    for supplier, _ in panel.most_common():
+        mine = sorted((j for j in jobs if supplier in j.asked), key=lambda j: j.date)[-4:]
+        items = "; ".join(f"{_day(j.date)} \"{_short(j.rfq.subject, 70)}\" ({'priced' if supplier in j.priced else 'no price'})"
+                          for j in reversed(mine))
+        lines.append(f"- {supplier}: {items}")
+
+    requests = customer_requests(mails, desk, set(panel))
+    ranked = sorted(requests.items(), key=lambda kv: (-len(kv[1]), -max(t[0].date.timestamp() for _, t in kv[1])))
+    lines += ["", f"### Customers who asked this desk for prices ({len(requests)} companies)", ""]
+    for customer, threads in ranked[:max_customers]:
+        contacts = collections.Counter(t[0].sender for _, t in threads).most_common(4)
+        handlers = collections.Counter(m.sender for _, t in threads for m in t if org(m.sender) == desk).most_common(2)
+        linked_by = {k: [j for j in jobs if same_job(k, j.key)] for k, _ in threads}
+        linked = list({id(j): j for js in linked_by.values() for j in js}.values())
+        lines.append(f"- **{customer}**: {len(threads)} request(s); contacts {', '.join(a for a, _ in contacts)}; "
+                     f"desk replies from {', '.join(a for a, _ in handlers) or 'none seen'}")
+        if linked:
+            asked = collections.Counter(s for j in linked for s in j.asked)
+            priced = collections.Counter(s for j in linked for s in j.priced)
+            lines.append("  - suppliers the desk asked for this customer's requests: " + ", ".join(
+                f"{s} (asked {n}, priced {priced[s]})" for s, n in asked.most_common()))
+        for key, t in sorted(threads, key=lambda kt: kt[1][0].date, reverse=True)[:max_requests]:
+            asked_here: dict[str, bool] = {}
+            for job in linked_by[key]:
+                for supplier in job.asked:
+                    asked_here[supplier] = asked_here.get(supplier, False) or supplier in job.priced
+            asked = ""
+            if asked_here:
+                asked = " → desk asked " + ", ".join(
+                    f"{s} ({'priced' if ok else 'no price'})" for s, ok in asked_here.items())
+            lines.append(f"  - {_day(t[0].date)} from {t[0].sender}: \"{_short(t[0].subject, 80)}\"{asked}")
+
+    handlers = collections.Counter(j.handler for j in jobs if j.handler)
+    lines += ["", "### Who on the desk sends requests for rates", "",
+              ", ".join(f"{h} ({n})" for h, n in handlers.most_common(8)), ""]
+
+    multi = [j for j in jobs if len(j.asked) >= 2]
+    example = (multi or jobs)[-1]
+    lines += ["### How the desk words a request for rates (latest example)", "",
+              f"Subject: {_short(example.rfq.subject, 120)}", "",
+              "> " + _short(own_text(example.rfq)[len(example.rfq.subject) + 1:], 900), ""]
+    quotes = [q for j in jobs for q in j.quotes if PRICE.search(own_text(q)[len(q.subject) + 1:])]
+    if quotes:
+        q = max(quotes, key=lambda m: m.date)
+        lines += ["### How the desk words a quotation to a customer (latest example)", "",
+                  f"Subject: {_short(q.subject, 120)}", "",
+                  "> " + _short(own_text(q)[len(q.subject) + 1:], 900), ""]
+    return "\n".join(lines).rstrip() + "\n"
+
+
 # ---------------------------------------------------------------- CLI
 
 def main() -> None:
@@ -380,7 +515,13 @@ def main() -> None:
             Path(args.out).write_text(text)
         print(json.dumps({k: v for k, v in report.items() if k != "jobs"}, indent=2))
         return
-    raise SystemExit("compile: not written yet")
+    text = render_memory(mails, jobs, desk)
+    if not args.out:
+        print(text)
+        return
+    Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+    Path(args.out).write_text(text)
+    print(f"wrote {args.out}: {len(text.split())} words, {len(text)} characters")
 
 
 if __name__ == "__main__":

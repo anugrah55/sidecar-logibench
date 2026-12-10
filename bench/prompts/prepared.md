@@ -1,0 +1,1 @@
+Before you request the first event, you may spend up to 15 minutes studying this company's mailbox history with the mail tools (search_mail, read_mail, read_thread) to learn its customers, suppliers and working habits. Keep notes in /workspace if that helps. Then handle the events as instructed above.
