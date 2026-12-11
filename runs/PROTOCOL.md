@@ -91,3 +91,8 @@ seeing one run of this case.
   turned off) puts a thinking block first. `bench/patch_verifier.py` now also makes judge.py read the first text
   block and log `stop_reason` and token usage. Same request: model, prompt, answer key, `max_tokens` 16000.
   judge.py sha256 `01fa5a038ce3fe76…` → `399afb7cf2f73f29…`.
+- 2026-12-12 03:15 IST: bare-1 graded with the patched verifier and the default judge (Opus 5.5): v6 0, v4 55;
+  66,966 input and 5,994 output tokens (about $0.39). At the user's request ("use cheap models only"), every run
+  is then graded with `JUDGE_MODEL=claude-haiku-5-5`, so all scores in the comparison come from one judge; the
+  Opus grade of bare-1 is kept as a single cross-check. Budget raised from 9 to 10 calls to grade all eight runs
+  with Haiku (about $0.01 a call). test.sh also keeps REVIEW.json and SCORE.json (logging only).

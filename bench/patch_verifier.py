@@ -10,6 +10,9 @@ content block is a thinking block and the script dies with KeyError: 'text' afte
 reads the first text block and logs stop_reason and token usage to stderr. The request (model, prompt, answer key,
 max_tokens) is unchanged. JUDGE-BRIEF.md, contract.json, make_packet.py and score.py are not touched.
 
+Logging only: test.sh also copies the judge's review and the score breakdown into /logs/verifier, which Harbor
+keeps, so per-checkpoint verdicts survive the verifier container.
+
 Usage: python3 -I bench/patch_verifier.py TASK_DIR
 """
 
@@ -28,6 +31,9 @@ JUDGE_NEW = ('resp = json.load(urllib.request.urlopen(req, timeout=900)); '
              'print(json.dumps({"stop_reason": resp.get("stop_reason"), "usage": resp.get("usage")}), '
              'file=__import__("sys").stderr); '
              'text = next(b["text"] for b in resp["content"] if b.get("type") == "text")')
+
+
+KEEP_LINE = "cp /tmp/REVIEW.json /tmp/SCORE.json /logs/verifier/"
 
 
 def sha(text: str) -> str:
@@ -52,6 +58,11 @@ def main() -> None:
     tests = Path(sys.argv[1]) / "tests"
     patch_line(tests / "test.sh", OLD, NEW)
     patch_line(tests / "judge.py", JUDGE_OLD, JUDGE_NEW)
+    test_sh = tests / "test.sh"
+    text = test_sh.read_text()
+    if KEEP_LINE not in text:
+        test_sh.write_text(text.rstrip("\n") + "\n" + KEEP_LINE + "\n")
+        print(f"appended to {test_sh}: {KEEP_LINE}")
 
 
 if __name__ == "__main__":
