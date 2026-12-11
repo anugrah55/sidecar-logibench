@@ -145,6 +145,43 @@ def same_job(a: str, b: str, min_root: int = 15) -> bool:
             and not long[len(short)].isalnum())
 
 
+def job_families(mails: list[Mail], min_root: int = 15,
+                 window: timedelta = timedelta(days=14)) -> dict[str, list[Mail]]:
+    """Mails grouped into jobs by subject. Suppliers and the desk append their own references to a
+    subject ("… || SRN-YE405…", "… SDRO-231143", "… //AWB NO:176-…"), so a subject that extends another
+    after a separator joins it when the two started within `window` of each other. Keyed by the
+    shortest subject in the group."""
+    by_key: dict[str, list[Mail]] = collections.defaultdict(list)
+    for m in mails:
+        key = subject_key(m.subject)
+        if len(key) >= 6:
+            by_key[key].append(m)
+    first = {k: min(m.date for m in v) for k, v in by_key.items()}
+    parent = {k: k for k in by_key}
+
+    def find(k: str) -> str:
+        while parent[k] != k:
+            parent[k] = parent[parent[k]]
+            k = parent[k]
+        return k
+
+    keys = sorted(by_key, key=lambda k: (len(k), k))
+    for i, short in enumerate(keys):
+        if len(short) < min_root:
+            continue
+        for long in keys[i + 1:]:
+            if (long.startswith(short) and not long[len(short)].isalnum()
+                    and abs(first[long] - first[short]) <= window):
+                a, b = find(short), find(long)
+                if a != b:
+                    root, child = sorted((a, b), key=lambda k: (len(k), k))
+                    parent[child] = root
+    families: dict[str, list[Mail]] = collections.defaultdict(list)
+    for key, group in by_key.items():
+        families[find(key)].extend(group)
+    return families
+
+
 def subject_families(mails: list[Mail], min_root: int = 15) -> dict[str, list[Mail]]:
     """Mails grouped by normalised subject; a subject that extends a shorter one already seen
     (a ticket number appended, say) joins that shorter subject's family."""
@@ -233,6 +270,7 @@ class Job:
     replies: dict[str, list[Mail]]
     priced: dict[str, Mail]              # supplier org -> first priced reply
     quotes: list[Mail]                   # desk -> customer mails with a price
+    keys: frozenset = frozenset()        # every subject grouped into this job
 
     @property
     def date(self) -> datetime:
@@ -245,12 +283,18 @@ class Job:
         return source.subject + " " + re.sub(r"\s+", " ", own_text(source))[:1500]
 
 
-def extract_jobs(mails: list[Mail], desk: str, offer_window: timedelta = timedelta(days=7)) -> list[Job]:
-    families: dict[str, list[Mail]] = collections.defaultdict(list)
-    for m in mails:
-        key = subject_key(m.subject)
-        if len(key) >= 6:
-            families[key].append(m)
+def extract_jobs(mails: list[Mail], desk: str, offer_window: timedelta = timedelta(days=7),
+                 linking: str = "family") -> list[Job]:
+    """linking="family" groups subjects with appended references into one job (job_families);
+    linking="exact" is the exact-subject grouping the frozen first memory was built with."""
+    if linking == "family":
+        families = job_families(mails)
+    else:
+        families = collections.defaultdict(list)
+        for m in mails:
+            key = subject_key(m.subject)
+            if len(key) >= 6:
+                families[key].append(m)
     jobs = []
     for key, thread in families.items():
         thread.sort(key=lambda m: m.date)
@@ -289,7 +333,8 @@ def extract_jobs(mails: list[Mail], desk: str, offer_window: timedelta = timedel
                 if any(org(x) not in asked and org(x) != desk for x in m.to):
                     quotes.append(m)
                     customer = customer or next(org(x) for x in m.to if org(x) not in asked and org(x) != desk)
-        jobs.append(Job(key, first, rfq, customer, handler, dict(asked), asked_at, dict(replies), priced, quotes))
+        jobs.append(Job(key, first, rfq, customer, handler, dict(asked), asked_at, dict(replies), priced, quotes,
+                        frozenset(subject_key(m.subject) for m in thread)))
     jobs.sort(key=lambda j: j.date)
     return jobs
 
@@ -412,7 +457,10 @@ def _day(d: datetime) -> str:
 
 
 def render_memory(mails: list[Mail], jobs: list[Job], desk: str, max_customers: int = 40,
-                  max_requests: int = 25) -> str:
+                  max_requests: int = 25, open_window: bool = True,
+                  offer_window: timedelta = timedelta(days=7)) -> str:
+    """open_window=True labels a request whose reply window was still open when the history ends
+    "no price yet" instead of "no price"; False keeps the frozen first memory's labels."""
     start, end = min(m.date for m in mails), max(m.date for m in mails)
     panel = collections.Counter(s for j in jobs for s in j.asked)
     lines = [
@@ -436,10 +484,17 @@ def render_memory(mails: list[Mail], jobs: list[Job], desk: str, max_customers: 
         offer_from = collections.Counter(j.priced[supplier].sender for j in priced).most_common(3)
         lines.append(f"| {supplier} | {n} | {replied} | {len(priced)} | {_day(max(j.asked_at[supplier] for j in mine))} "
                      f"| {', '.join(a for a, _ in to)} | {', '.join(a for a, _ in offer_from) or '—'} |")
+    def outcome(job: Job, supplier: str) -> str:
+        if supplier in job.priced:
+            return "priced"
+        if open_window and job.asked_at[supplier] + offer_window > end:
+            return "no price yet"
+        return "no price"
+
     lines += ["", "Recent requests per supplier (date, subject, priced or not):", ""]
     for supplier, _ in panel.most_common():
         mine = sorted((j for j in jobs if supplier in j.asked), key=lambda j: j.date)[-4:]
-        items = "; ".join(f"{_day(j.date)} \"{_short(j.rfq.subject, 70)}\" ({'priced' if supplier in j.priced else 'no price'})"
+        items = "; ".join(f"{_day(j.date)} \"{_short(j.rfq.subject, 70)}\" ({outcome(j, supplier)})"
                           for j in reversed(mine))
         lines.append(f"- {supplier}: {items}")
 
@@ -449,7 +504,7 @@ def render_memory(mails: list[Mail], jobs: list[Job], desk: str, max_customers: 
     for customer, threads in ranked[:max_customers]:
         contacts = collections.Counter(t[0].sender for _, t in threads).most_common(4)
         handlers = collections.Counter(m.sender for _, t in threads for m in t if org(m.sender) == desk).most_common(2)
-        linked_by = {k: [j for j in jobs if same_job(k, j.key)] for k, _ in threads}
+        linked_by = {k: [j for j in jobs if k in j.keys or same_job(k, j.key)] for k, _ in threads}
         linked = list({id(j): j for js in linked_by.values() for j in js}.values())
         lines.append(f"- **{customer}**: {len(threads)} request(s); contacts {', '.join(a for a, _ in contacts)}; "
                      f"desk replies from {', '.join(a for a, _ in handlers) or 'none seen'}")
@@ -459,14 +514,16 @@ def render_memory(mails: list[Mail], jobs: list[Job], desk: str, max_customers: 
             lines.append("  - suppliers the desk asked for this customer's requests: " + ", ".join(
                 f"{s} (asked {n}, priced {priced[s]})" for s, n in asked.most_common()))
         for key, t in sorted(threads, key=lambda kt: kt[1][0].date, reverse=True)[:max_requests]:
-            asked_here: dict[str, bool] = {}
+            asked_here: dict[str, str] = {}
+            rank = {"no price": 0, "no price yet": 1, "priced": 2}
             for job in linked_by[key]:
                 for supplier in job.asked:
-                    asked_here[supplier] = asked_here.get(supplier, False) or supplier in job.priced
+                    now = outcome(job, supplier)
+                    if rank[now] > rank.get(asked_here.get(supplier, ""), -1):
+                        asked_here[supplier] = now
             asked = ""
             if asked_here:
-                asked = " → desk asked " + ", ".join(
-                    f"{s} ({'priced' if ok else 'no price'})" for s, ok in asked_here.items())
+                asked = " → desk asked " + ", ".join(f"{s} ({how})" for s, how in asked_here.items())
             lines.append(f"  - {_day(t[0].date)} from {t[0].sender}: \"{_short(t[0].subject, 80)}\"{asked}")
 
     handlers = collections.Counter(j.handler for j in jobs if j.handler)
@@ -495,11 +552,13 @@ def main() -> None:
     parser.add_argument("db")
     parser.add_argument("source")
     parser.add_argument("--out")
+    parser.add_argument("--linking", choices=["family", "exact"], default="family",
+                        help="exact reproduces the frozen first memory (v1) and back-test v3")
     args = parser.parse_args()
     source = json.loads(Path(args.source).read_text())
     mails = load_visible(args.db, source)
     desk = desk_org(source, mails)
-    jobs = extract_jobs(mails, desk)
+    jobs = extract_jobs(mails, desk, linking=args.linking)
     if args.command == "jobs":
         print(f"visible mails {len(mails)}; desk org {desk}; jobs {len(jobs)}; "
               f"with a priced reply {sum(bool(j.priced) for j in jobs)}")
@@ -515,7 +574,7 @@ def main() -> None:
             Path(args.out).write_text(text)
         print(json.dumps({k: v for k, v in report.items() if k != "jobs"}, indent=2))
         return
-    text = render_memory(mails, jobs, desk)
+    text = render_memory(mails, jobs, desk, open_window=args.linking == "family")
     if not args.out:
         print(text)
         return

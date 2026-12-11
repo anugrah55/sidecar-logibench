@@ -37,3 +37,36 @@ The answer key (`tests/contract.json`) is not opened until every run is scored.
   while two Claude Code downloads shared a slow connection. Kept in `jobs/failed-setup/`. From attempt 3 on,
   runs pass `--agent-setup-timeout-multiplier 5` (30-minute install limit). This changes only how long the
   install may take; the agent's 60-minute task timeout and everything it sees are unchanged.
+- 2026-12-11 14:12 IST, round 2: the second bare run and the first prepared run failed in agent setup
+  (`NetworkConnectionError`) after the lid was closed at 14:12 on battery and the Mac went into clamshell
+  sleep. Kept in `jobs/failed-sleep-2/`; both are re-run unchanged.
+
+## Follow-up arm, added after the first desk-memory run (exploratory, not part of the frozen design)
+
+Registered 2026-12-11 15:30 IST, after `memory-1` and `bare-1` had run and before any judge call; the answer key
+(`tests/contract.json`) is still closed.
+
+What `memory-1` showed: at the first event it asked zukazavo, bepulola and vudivusolutions and left out
+voterifreight, the desk's most-asked supplier. The frozen memory had told it that voterifreight priced 28 of 143
+requests and gave "no price" on this customer's previous DDP courier job. Both statements are false in the history:
+
+1. **Reply linking.** Jobs were grouped by exact subject. voterifreight's system appends a reference to every reply
+   (`… SDRO-231143`, `… eayj-373040`), and the desk's ticket system appends `|| SRN-…`, so most priced replies
+   landed outside their job. Fix: `job_families()` groups a subject with the subjects that extend it after a
+   separator when both started within 14 days. Hand check: 15 of 15 randomly sampled new links are the supplier's
+   quote for that job ("Please find attached quote for the subject cargo"), each within hours of the request.
+   Effect: voterifreight priced 91 of 128 requests, not 28 of 143; priced jobs 100 of 141, not 40 of 158.
+2. **Open reply windows.** Requests sent within the 7-day reply window before the cutoff were labelled "no price"
+   though their window had not closed. They are now labelled "no price yet".
+
+Nothing else in the memory changes (same sections, order and limits). `bench/desk_memory.py compile --linking exact`
+still reproduces the frozen memory byte for byte (sha256 `36fa46650ca46c4b…`).
+
+| Arm | What the agent gets |
+|---|---|
+| memory-v2 | `runs/memory/desk-memory-v2.md`, compiled by `bench/desk_memory.py compile` (sha256 `7296ea7f9b4ab43b…`, 1,199 words) |
+
+Leak checks on memory-v2, same as for the frozen memory: no case subject words or reference numbers, nothing dated
+at or after the cutoff, none of the 24 withheld message ids. Two runs, after the six frozen runs, scored by the same
+unmodified judge. Results are reported separately from the frozen arms and labelled as a follow-up made after
+seeing one run of this case.
