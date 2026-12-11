@@ -75,3 +75,14 @@ seeing one run of this case.
   and rerun unchanged on 2026-12-12. Their first-event supplier requests were complete before the limit hit, and
   both went to zukazavo and bepulola only. These two first-event choices are reported with the live runs, marked
   as coming from incomplete runs; the runs themselves are not scored.
+
+## Grading notes
+
+- 2026-12-12 02:51 IST: the first grading pass failed for all six runs before the judge was called. The task's
+  `tests/test.sh` reads `/artifacts/world.sqlite`; Harbor 0.28 puts a file artifact back at its declared source
+  path, `/run-dir/world.sqlite`, in the separate verifier environment. Each attempt stopped at that `cp` line
+  (`jobs/grades-failed/*/task__*/verifier/test-stdout.txt`), so no API call was made; the ledger records them
+  as 0 calls. `bench/patch_verifier.py` changes that one path (test.sh sha256 `582383c8c85f4f03…` →
+  `f0e5d74f769863c7…`). Unchanged and hashed before grading: judge.py `01fa5a038ce3fe76…`, JUDGE-BRIEF.md
+  `b678f5548d4e6732…`, contract.json `51b04c782865b11a…`, score.py `87e8c073a9edd79b…`, make_packet.py
+  `228ed62fdfcde120…`.
