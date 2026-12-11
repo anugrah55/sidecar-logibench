@@ -70,3 +70,8 @@ Leak checks on memory-v2, same as for the frozen memory: no case subject words o
 at or after the cutoff, none of the 24 withheld message ids. Two runs, after the six frozen runs, scored by the same
 unmodified judge. Results are reported separately from the frozen arms and labelled as a follow-up made after
 seeing one run of this case.
+- 2026-12-11 ~15:30 IST: the reruns of the second bare run and the first prepared run stopped with
+  `ApiRateLimitError` (the Claude subscription's usage limit) at events 8 and 7. Kept in `jobs/failed-ratelimit/`
+  and rerun unchanged on 2026-12-12. Their first-event supplier requests were complete before the limit hit, and
+  both went to zukazavo and bepulola only. These two first-event choices are reported with the live runs, marked
+  as coming from incomplete runs; the runs themselves are not scored.

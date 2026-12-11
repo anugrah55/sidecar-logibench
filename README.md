@@ -9,7 +9,7 @@ Three questions, each answered with evidence from the task itself:
 1. **Is the supplier choice recoverable from the desk's own mailbox?** Yes, on this desk. A time-ordered back-test on
    90 past jobs: the supplier the desk asked most often, counted only from earlier mail, is the one who priced in
    91% of jobs (95% CI 83–95%); its five suppliers cover all of them. Getting there took fixing the memory
-   builder, whose first version undercounted the main supplier by a factor of three. An agent believed it.
+   builder, whose first version undercounted the main supplier by a factor of three.
 2. **Does giving an agent that memory change what it does on the live case?** _Live runs in progress; see
    [Live runs](#live-runs)._
 3. **Is there anything in the task that works against agents?** Yes: the identity contract tells the agent that
@@ -55,13 +55,15 @@ and stable. Courier jobs are the exception, sent to several suppliers at once, a
 the live case is one. The information an agent needs for supplier recall, worth 40 points of the LogiBench score, is
 in the desk's history.
 
-### The first version of this memory was wrong, and an agent believed it
+### The first version of this memory was wrong
 
 The memory in the frozen protocol was built by grouping jobs on exact subjects, before the appended
 references were noticed. It undercounted A badly, at 28 priced of 143 asked instead of 91 of 128. It also listed A as "no price" on
 this customer's previous DDP courier job, which A had quoted the next morning under a subject ending `SDRO-231143`.
-The first desk-memory run then asked B, C and D and left out A, the desk's main supplier and the one that priced the
-live job. The bare run read the raw threads itself and asked A, B and C, which is what the desk did. Before the fix
+Both runs with that memory then left A out at the first event. That alone does not show the error caused it: two
+of the four first events without the memory also left A out. On that same earlier job the desk had asked A for an
+air rate and B and C for courier rates, so an agent reading the raw threads can fairly conclude that courier
+requests go to B and C. Before the fix
 the same back-test read 72% / 89% / 100% on 36 jobs.
 
 The fix is `job_families()` in `bench/desk_memory.py`. A hand check found that 15 of 15 randomly sampled new links are
