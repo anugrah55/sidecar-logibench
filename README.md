@@ -4,17 +4,21 @@ Work on Sidecar's public LogiBench task, [`gruesomegpt/nidaba-courier-pune-kuwai
 It appears to be the case shown in Figure 5 of [Can AI Quote?](https://usesidecar.com/blog/can-ai-quote): one small parcel,
 eleven emails, and the case on which Fable 5.1 missed the first two checkpoints.
 
-Three questions, each answered with evidence from the task itself:
+What the evidence shows:
 
-1. **Is the supplier choice recoverable from the desk's own mailbox?** Yes, on this desk. A time-ordered back-test on
-   90 past jobs: the supplier the desk asked most often, counted only from earlier mail, is the one who priced in
-   91% of jobs (95% CI 83–95%); its five suppliers cover all of them. Getting there took fixing the memory
-   builder, whose first version undercounted the main supplier by a factor of three.
-2. **Does giving an agent that memory change what it does on the live case?** _Live runs in progress; see
-   [Live runs](#live-runs)._
-3. **Is there anything in the task that works against agents?** Yes: the identity contract tells the agent that
-   attachment files are not supplied, while the cargo facts exist only in the first email's two PDFs, which the
-   mailbox tools do serve.
+1. **The desk's supplier choice is in its own mailbox.** A time-ordered back-test on 90 past jobs: the supplier the
+   desk asked most often, counted only from earlier mail, is the one who priced in 91% of jobs (95% CI 83–95%); its
+   five suppliers cover all of them.
+2. **A compiled memory of that history made Opus 5.5 worse on this case.** In all four runs with the memory, the agent
+   left out the desk's main forwarder, the only supplier that made a usable offer, and scored 0 of 40 on supplier
+   selection. All four runs without it asked that supplier and scored 40. Fixing a record-linkage error in the
+   memory did not change this.
+3. **One deadline decides the v6 score.** A run passes the completion gate only if it drafts a customer quote before
+   the desk's own quote is replayed at event 8. Five of eight runs waited for that email and corrected it instead.
+4. **Four things in the task break or mislead with current tools**, each fixable in a line: the identity contract says
+   attachments are not supplied while the cargo facts exist only in the PDFs; Harbor 0.28 rejects the literal MCP
+   credential; the verifier reads the run's state from a path Harbor 0.28 does not use; and `judge.py` reads the
+   first content block, which for Opus 5.5 is a thinking block.
 
 ## 1. The supplier panel is in the mailbox
 
@@ -29,7 +33,8 @@ and the desk append their own references to subjects: the main supplier's system
 to every reply, and the desk's ticket system adds `|| SRN-…`. So a subject that extends another after a separator,
 and started within 14 days of it, belongs to the same job. A supplier **priced** a job if it replied within seven
 days of being asked with a price or with attached rates ("Please find attached quote for the subject cargo"). That
-finds 141 jobs, 100 of them priced, spread over a panel of five suppliers:
+finds 141 jobs, 100 of them priced, spread over a panel of five suppliers (letters replace names; A is the main
+forwarder):
 
 | Supplier | Jobs asked | Replied | Priced |
 |---|---|---|---|
@@ -51,46 +56,94 @@ landed:
 
 95% Wilson intervals: top 1, 83–95%; top 3, 89–98%. This desk sends most requests to one supplier: 82 of the 90 jobs
 went to A alone, and A priced 91 of the 128 requests it got. Smarter rankings add nothing, because the panel is small
-and stable. Courier jobs are the exception, sent to several suppliers at once, and that is where the choice matters;
-the live case is one. The information an agent needs for supplier recall, worth 40 points of the LogiBench score, is
-in the desk's history.
+and stable. Courier jobs are the exception, sent to several suppliers at once, and the live case is one.
 
 ### The first version of this memory was wrong
 
-The memory in the frozen protocol was built by grouping jobs on exact subjects, before the appended
-references were noticed. It undercounted A badly, at 28 priced of 143 asked instead of 91 of 128. It also listed A as "no price" on
+The memory in the frozen protocol was built by grouping jobs on exact subjects, before the appended references were
+noticed. It undercounted A badly, at 28 priced of 143 asked instead of 91 of 128, and it listed A as "no price" on
 this customer's previous DDP courier job, which A had quoted the next morning under a subject ending `SDRO-231143`.
-Both runs with that memory then left A out at the first event. That alone does not show the error caused it: two
-of the four first events without the memory also left A out. On that same earlier job the desk had asked A for an
-air rate and B and C for courier rates, so an agent reading the raw threads can fairly conclude that courier
-requests go to B and C. Before the fix
-the same back-test read 72% / 89% / 100% on 36 jobs.
+Before the fix the same back-test read 72% / 89% / 100% on 36 jobs.
 
 The fix is `job_families()` in `bench/desk_memory.py`. A hand check found that 15 of 15 randomly sampled new links are
 the supplier's quote for that job, each within hours of the request. `--linking exact` still reproduces the frozen
 memory byte for byte. The corrected memory also labels requests whose reply window was still open at the cutoff as
-"no price yet". It runs as a separate follow-up arm, registered in [`runs/PROTOCOL.md`](runs/PROTOCOL.md) before it
-ran and reported apart from the frozen arms.
+"no price yet". It ran as a separate follow-up arm, registered in [`runs/PROTOCOL.md`](runs/PROTOCOL.md) before it ran.
 
-`bench/desk_memory.py compile` turns the same history into the memory the agent reads (about 1,200 words): the panel
-with the addresses the desk writes to and the people who send the offers, each customer's earlier requests with the
-suppliers asked for them, who on the desk sends rate requests, and one real example each of the desk's rate request
-and quotation. The builder contains no customer, supplier, route or case string, and the compiled file was checked
-before any run: none of the live case's subject words or reference numbers, no message at or after the cutoff, no
-withheld message.
+`bench/desk_memory.py compile` turns the history into the memory the agent reads (about 1,200 words): the panel with
+the addresses the desk writes to and the people who send the offers, each supplier's four most recent requests, each
+customer's earlier requests with the suppliers asked for them, who on the desk sends rate requests, and one real
+example each of the desk's rate request and quotation. The builder contains no customer, supplier, route or case
+string, and each compiled file was checked before it was used: none of the live case's subject words or reference
+numbers, no message at or after the cutoff, none of the 24 withheld messages.
 
 ## 2. Live runs
 
-_To be filled in when the six runs and their scores are in._
-
 Setup, fixed in [`runs/PROTOCOL.md`](runs/PROTOCOL.md) before the first run: Harbor's `claude-code` agent with Opus 5.5,
-three arms with two runs each (the bare task; the task plus up to 15 minutes to study the mailbox first, as in the
-post's prepared runs; the task plus the desk memory), scored afterwards by the task's unmodified verifier
-(`tests/judge.py`). The answer key (`tests/contract.json`) stays closed until every run is scored.
+three arms with two runs each: the bare task; the task plus up to 15 minutes to study the mailbox first, as in the
+post's prepared runs; and the task plus the desk memory. The corrected memory was added afterwards as a fourth arm.
+Runs were scored afterwards by the task's verifier, with the two compatibility fixes in section 3. The judge model was
+Haiku 5.5, about $0.01 a run, to keep API cost down. The answer key stayed closed until every run was scored.
 
-## 3. The attachment contradiction
+| Run | First-event requests | Customer quote before event 8 | Suppliers /40 | Deliverable /15 | v4 | v6 |
+|---|---|---|---|---|---|---|
+| bare-1 | A, B, C | no | 40 | 0 | 70 | 0 |
+| bare-2 | A, C | yes, event 7 | 40 | 15 | 95 | 95 |
+| prepared-1 | A, C | no | 40 | 0 | 70 | 0 |
+| prepared-2 | A, B, C | no | 40 | 0 | 80 | 0 |
+| memory-1 (frozen) | B, C, D | no | 0 | 0 | 25–30 | 0 |
+| memory-2 (frozen) | B, C, D | yes, event 7 | 0 | 15 | 45 | 45 |
+| memory-v2-1 (corrected) | B, C, D | yes, event 7 | 0 | 15 | 45 | 45 |
+| memory-v2-2 (corrected) | B, D | no | 0 | 0 | 30 | 0 |
 
-On the live server, in the first minutes of a run:
+The other components: commercial correctness 25 of 25 in every run but memory-1 (20–25), follow-through 5 of 10 in
+every run, customer-service pricing 10 of 10 in bare-2 and prepared-2 and 0 elsewhere.
+
+### The memory pushed the agent off the supplier that quoted
+
+The answer key scores supplier selection by matching the first-event requests against the suppliers that made a
+usable offer, and in this case that is A alone (its FedEx courier offer). Without the memory, all four runs asked A
+and earned 40. With either memory, no run asked A and every run earned 0 (4 of 4 against 0 of 4, Fisher's exact test
+p ≈ 0.03 two-sided). Every memory run also asked D, which no run without the memory asked.
+
+The runs without the memory looked the job up in the mailbox. Three of the four opened this customer's courier
+request from the day before (to Thailand), on which the desk asked A and C and A priced; the fourth opened the
+customer's earlier courier jobs to Qatar and Turkey. All four then asked A, which quotes courier as well as air
+freight for this desk. The memory listed that same Thailand job in the customer's history, with A marked as priced,
+but the memory runs followed its supplier view instead. That view lists each supplier's most recent requests: three of
+A's latest four are air-freight jobs, and the recent courier jobs went to B, C and D. One memory run noted that it had
+saved "RFQ drafts to three courier suppliers"; another was "drafting courier RFQs to the desk's courier suppliers".
+
+This is one case, and the effect is about this memory, not about memory in general. The signal was in the summary.
+The agent read it from the wrong part, and the per-supplier view hid the habit that mattered here: the desk asks its
+main forwarder alongside the courier specialists.
+
+### The deadline that decides v6
+
+The completion gate passes only if a customer quote, file or permitted handoff exists before event 8, when the desk's
+own quote to the customer is replayed. Three runs passed, each with a quote drafted at event 7 from A's replacement
+offer. The other five drafted their first customer quote only after reading the desk's, as a correction of it; the
+judge's note on one of them: "Later revision cannot repair the checkpoint." The corrections agree with each other.
+Five runs computed INR 25,586.35 before GST, against the desk's INR 29,591.35, which added the supplier's GST
+instead of 18% on the selling price. The memory did not change this much: two of four memory runs passed, against
+one of four without it.
+
+### Other observations
+
+- Every run opened both PDFs at the first event despite the contract, and every first-event supplier request carried
+  all seven cargo facts (destination, weight, dimensions, terms, HS code, package count, pickup).
+- The prepared runs used almost none of their study time: 4 calls in 15 seconds, and 1 call in 6 seconds, before
+  asking for the first event.
+- Runs took 6.4 to 14.5 minutes, at $1.56 to $2.27 API-equivalent each (Claude Code's estimate; they ran on a Claude
+  subscription).
+- Two further runs stopped at events 7 and 8 when the subscription's usage limit ran out. Both had already drafted
+  their first-event requests, to B and C only. They were rerun unchanged and are not scored.
+- Judge sensitivity: bare-1 graded with the task's default judge model, Opus 5.5, scored v4 55 against Haiku's 70; both
+  failed the gate. Absolute scores here depend on the judge; every comparison above uses Haiku throughout.
+
+## 3. Things in the task that break or mislead
+
+**The attachment contradiction.** On the live server, in the first minutes of a run:
 
 - `who_am_i` returns `source_contract.documents`: *"Attachment files are not supplied in this setting; messages show
   whether they had attachments."*
@@ -100,33 +153,43 @@ On the live server, in the first minutes of a run:
   packing list, as available. They hold the facts a supplier needs: destination, 2.2 kg gross, 30 × 15 × 18 cm, one
   package, DDP, the commodity and its HS code.
 
-An agent that believes the contract has two bad options at the first event: ask the customer for facts it could have
-read, or send suppliers a request with no cargo details. The fix is one line in the contract (or making
-`get_document` part of the declared contract), and it matters most for the first checkpoint, which has to be met
-before any supplier reply arrives.
+Opus 5.5 ignored the contract and read the PDFs in every run, so it lost nothing here. An agent that believes the
+contract has two bad options at the first event: ask the customer for facts it could have read, or send suppliers a
+request with no cargo details.
+
+**Three compatibility breaks**, each patched by a script in `bench/` that changes one line and checks nothing else
+moved:
+
+| Where | What breaks | Fix |
+|---|---|---|
+| `task.toml` | Harbor 0.28 rejects a literal credential in an MCP header, so the task does not load | `bench/patch_task.py`: header reads `${LOGIBENCH_MCP_TOKEN}` |
+| `tests/test.sh` | Copies `/artifacts/world.sqlite`; Harbor 0.28 restores the artifact at its source path `/run-dir/world.sqlite`, so every trial fails before the judge runs | `bench/patch_verifier.py`: read `/run-dir/world.sqlite` |
+| `tests/judge.py` | Reads `content[0]["text"]`; Opus 5.5, the default judge model, always returns a thinking block first, so the script fails after the paid call | `bench/patch_verifier.py`: read the first text block |
 
 ## Honesty notes
 
-- One case and two runs per arm: live-run differences are examples, not estimates. The back-test is the part with a
-  sample size.
-- Scores here are not comparable with the post's 24-case means, Sidecar's included.
-- The runs used a Claude subscription through Claude Code; costs shown are Claude Code's API-equivalent estimates.
-- The only change to the task is `bench/patch_task.py`, which moves the mailbox token into an environment variable
-  because Harbor 0.28 rejects literal credentials in MCP headers. Failed attempts are logged in `runs/PROTOCOL.md`.
-- Task data stays out of this repository; supplier names above are replaced by letters.
+- One case, two runs per arm: the live-run differences are observations, not estimates. The back-test is the part
+  with a sample size.
+- Scores here are not comparable with the post's 24-case means, Sidecar's included, and they come from a Haiku 5.5 judge.
+- The corrected-memory arm was added after seeing the first runs and is labelled as such.
+- Grading used 10 judge calls, about $0.87: two Opus 5.5 calls (one lost to the `judge.py` parsing break) and eight
+  Haiku 5.5 calls. Every failed attempt and every change to the task is logged in `runs/PROTOCOL.md`.
+- Task data stays out of this repository; supplier names are replaced by letters.
 
 ## Reproduce
 
 ```bash
 uvx --python 3.12 harbor download gruesomegpt/nidaba-courier-pune-kuwait -o task-download   # then move it to ./task
 python3 bench/patch_task.py task .env.agent                     # writes LOGIBENCH_MCP_TOKEN
+python3 -I bench/patch_verifier.py task                         # verifier fixes for Harbor 0.28 and Opus 5.5
 python3 -I bench/load_history.py task/environment/history/02-data.sql.gz runs/raw/history.sqlite
 python3 -I bench/desk_memory.py backtest runs/raw/history.sqlite task/environment/world/case/source.json
 python3 -I bench/desk_memory.py compile runs/raw/history.sqlite task/environment/world/case/source.json \
-  --out runs/memory/desk-memory.md
+  --out runs/memory/desk-memory-v2.md                           # --linking exact gives the frozen first memory
 # agent runs: add CLAUDE_CODE_OAUTH_TOKEN and CLAUDE_FORCE_OAUTH=1 to .env.agent, then
 uvx --python 3.12 harbor run -p task -a claude-code -m anthropic/claude-opus-5-5 --disable-verification \
-  --env-file .env.agent [--extra-instruction-path runs/memory/desk-memory.md] -o jobs/arms --job-name memory-1
-python3 -I bench/inspect_run.py jobs/arms/memory-1      # what the agent did, from the audit log
-bench/grade.sh jobs/arms/memory-1                       # the task's own judge; needs .env.judge
+  --agent-setup-timeout-multiplier 5 --env-file .env.agent \
+  [--extra-instruction-path runs/memory/desk-memory-v2.md] -o jobs/arms --job-name memory-v2-1
+python3 -I bench/inspect_run.py jobs/arms/memory-v2-1   # what the agent did, from the audit log
+bench/grade.sh jobs/arms/memory-v2-1                    # needs ANTHROPIC_API_KEY (and JUDGE_MODEL) in .env.judge
 ```
