@@ -86,3 +86,8 @@ seeing one run of this case.
   `f0e5d74f769863c7…`). Unchanged and hashed before grading: judge.py `01fa5a038ce3fe76…`, JUDGE-BRIEF.md
   `b678f5548d4e6732…`, contract.json `51b04c782865b11a…`, score.py `87e8c073a9edd79b…`, make_packet.py
   `228ed62fdfcde120…`.
+- 2026-12-12 03:05 IST: the second grading attempt (bare-1, 1 paid call) returned from the API but judge.py died
+  with `KeyError: 'text'`: it reads `content[0]["text"]`, and Opus 5.5 (the judge model; thinking cannot be
+  turned off) puts a thinking block first. `bench/patch_verifier.py` now also makes judge.py read the first text
+  block and log `stop_reason` and token usage. Same request: model, prompt, answer key, `max_tokens` 16000.
+  judge.py sha256 `01fa5a038ce3fe76…` → `399afb7cf2f73f29…`.
