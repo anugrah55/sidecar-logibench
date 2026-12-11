@@ -27,3 +27,13 @@ The memory file itself is task data and stays out of git.
 Agent runs use `--disable-verification`. Scoring happens afterwards with `harbor job regrade` and the task's
 unmodified verifier (`tests/test.sh` → `tests/judge.py`), within a budget of 9 judge calls.
 The answer key (`tests/contract.json`) is not opened until every run is scored.
+
+## Operational log
+
+- 2026-12-11 04:58 IST, round 1 attempt 1: both runs failed before the agent's first call. The Mac slept with
+  its lid closed and the containers could not resolve `downloads.claude.ai` to install Claude Code
+  (`NetworkConnectionError`). Kept in `jobs/failed-sleep/`. Runs now go with `caffeinate` and the lid open.
+- 2026-12-11 13:46 IST, round 1 attempt 2: both runs failed in agent setup (`AgentSetupTimeoutError`, 360 s)
+  while two Claude Code downloads shared a slow connection. Kept in `jobs/failed-setup/`. From attempt 3 on,
+  runs pass `--agent-setup-timeout-multiplier 5` (30-minute install limit). This changes only how long the
+  install may take; the agent's 60-minute task timeout and everything it sees are unchanged.
