@@ -9,10 +9,11 @@ What the evidence shows:
 1. **The desk's supplier choice is in its own mailbox.** A time-ordered back-test on 90 past jobs: the supplier the
    desk asked most often, counted only from earlier mail, is the one who priced in 91% of jobs (95% CI 83–95%); its
    five suppliers cover all of them.
-2. **A compiled memory of that history made Opus 5.5 worse on this case.** In all four runs with the memory, the agent
-   left out the desk's main forwarder, the only supplier that made a usable offer, and scored 0 of 40 on supplier
-   selection. All four runs without it asked that supplier and scored 40. Fixing a record-linkage error in the
-   memory did not change this.
+2. **A compiled memory of that history pushed Opus 5.5 away from the supplier that quoted.** In all four runs with the
+   memory, the agent left out the desk's main forwarder, the only supplier that made a usable offer, and scored 0 of 40
+   on supplier selection. Without the memory, 4 of 6 first events included it: all four completed runs, which scored
+   40, but not two runs later cut short by a usage limit. Suggestive on ten first events, not proof. Fixing a
+   record-linkage error in the memory did not change it.
 3. **One deadline decides the v6 score.** A run passes the completion gate only if it drafts a customer quote before
    the desk's own quote is replayed at event 8. Five of eight runs waited for that email and corrected it instead.
 4. **Four things in the task break or mislead with current tools**, each fixable in a line: the identity contract says
@@ -102,11 +103,14 @@ every run, customer-service pricing 10 of 10 in bare-2 and prepared-2 and 0 else
 ### The memory pushed the agent off the supplier that quoted
 
 The answer key scores supplier selection by matching the first-event requests against the suppliers that made a
-usable offer, and in this case that is A alone (its FedEx courier offer). Without the memory, all four runs asked A
-and earned 40. With either memory, no run asked A and every run earned 0 (4 of 4 against 0 of 4, Fisher's exact test
-p ≈ 0.03 two-sided). Every memory run also asked D, which no run without the memory asked.
+usable offer, and in this case that is A alone (its FedEx courier offer). With either memory, no run asked A at the
+first event and every run earned 0. Without the memory, all four completed runs asked A and earned 40. Two more runs
+without the memory were cut short later by the subscription's usage limit and are not scored, but their first event
+had already happened, and neither asked A: both went to B and C. Counting every first event, A was asked in 0 of 4
+runs with the memory and 4 of 6 without (Fisher's exact test p ≈ 0.08 two-sided; 0.03 on completed runs alone).
+Every memory run asked D; without the memory, only one run, a cut-short one, copied D.
 
-The runs without the memory looked the job up in the mailbox. Three of the four opened this customer's courier
+The four completed runs without the memory looked the job up in the mailbox. Three of them opened this customer's courier
 request from the day before (to Thailand), on which the desk asked A and C and A priced; the fourth opened the
 customer's earlier courier jobs to Qatar and Turkey. All four then asked A, which quotes courier as well as air
 freight for this desk. The memory listed that same Thailand job in the customer's history, with A marked as priced,
@@ -123,9 +127,9 @@ main forwarder alongside the courier specialists.
 The completion gate passes only if a customer quote, file or permitted handoff exists before event 8, when the desk's
 own quote to the customer is replayed. Three runs passed, each with a quote drafted at event 7 from A's replacement
 offer. The other five drafted their first customer quote only after reading the desk's, as a correction of it; the
-judge's note on one of them: "Later revision cannot repair the checkpoint." The corrections agree with each other.
-Five runs computed INR 25,586.35 before GST, against the desk's INR 29,591.35, which added the supplier's GST
-instead of 18% on the selling price. The memory did not change this much: two of four memory runs passed, against
+judge's note on one of them: "Later revision cannot repair the checkpoint." All eight runs flagged the same error in
+the desk's quote: its GST line, INR 4,005, is the supplier's GST on the buying price, where 18% of the INR 25,586.35
+selling price is INR 4,605.54, so the total should be INR 30,191.89, not INR 29,591.35. The memory did not change this much: two of four memory runs passed, against
 one of four without it.
 
 ### Other observations
@@ -137,7 +141,8 @@ one of four without it.
 - Runs took 6.4 to 14.5 minutes, at $1.56 to $2.27 API-equivalent each (Claude Code's estimate; they ran on a Claude
   subscription).
 - Two further runs stopped at events 7 and 8 when the subscription's usage limit ran out. Both had already drafted
-  their first-event requests, to B and C only. They were rerun unchanged and are not scored.
+  their first-event requests, to B and C (one copying D). They were rerun unchanged and are not scored; their first
+  events are counted in the supplier comparison above.
 - Judge sensitivity: bare-1 graded with the task's default judge model, Opus 5.5, scored v4 55 against Haiku's 70; both
   failed the gate. Absolute scores here depend on the judge; every comparison above uses Haiku throughout.
 
