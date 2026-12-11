@@ -7,8 +7,9 @@ eleven emails, and the case on which Fable 5.1 missed the first two checkpoints.
 Three questions, each answered with evidence from the task itself:
 
 1. **Is the supplier choice recoverable from the desk's own mailbox?** Yes, on this desk. A time-ordered back-test on
-   36 past jobs: the desk's three most-used suppliers, counted only from earlier mail, include the supplier who priced
-   in 89% of jobs (95% CI 75–96%); its five suppliers cover all of them.
+   90 past jobs: the supplier the desk asked most often, counted only from earlier mail, is the one who priced in
+   91% of jobs (95% CI 83–95%); its five suppliers cover all of them. Getting there took fixing the memory
+   builder, whose first version undercounted the main supplier by a factor of three. An agent believed it.
 2. **Does giving an agent that memory change what it does on the live case?** _Live runs in progress; see
    [Live runs](#live-runs)._
 3. **Is there anything in the task that works against agents?** Yes: the identity contract tells the agent that
@@ -22,32 +23,52 @@ before the first event: tenant, environment, mailbox grants, date before the cut
 deleted, not a draft, not a withheld case message. Copies of one message across staff mailboxes are merged by RFC id,
 which leaves 1,522 distinct messages from 2026-07-27 to the cutoff.
 
-A **job** is a subject under which the desk asked an outside company for a price, in its own words, without giving
-one ("Please quote your best AIR rate from BOM to …"). A supplier **priced** a job if it replied under that subject
-within seven days with a price or with attached rates ("Please find attached rates for …"). That finds 158 jobs,
-40 of them priced, spread over a panel of five suppliers:
+A **job** is a request for rates that the desk sent to an outside company, in its own words and without giving a
+price ("Please quote your best AIR rate from BOM to …"), together with everything else under that subject. Suppliers
+and the desk append their own references to subjects: the main supplier's system adds a code such as `EAYJ-373040`
+to every reply, and the desk's ticket system adds `|| SRN-…`. So a subject that extends another after a separator,
+and started within 14 days of it, belongs to the same job. A supplier **priced** a job if it replied within seven
+days of being asked with a price or with attached rates ("Please find attached quote for the subject cargo"). That
+finds 141 jobs, 100 of them priced, spread over a panel of five suppliers:
 
 | Supplier | Jobs asked | Replied | Priced |
 |---|---|---|---|
-| A | 144 | 62 | 28 |
-| B | 11 | 8 | 8 |
+| A | 128 | 114 | 91 |
+| B | 10 | 8 | 8 |
 | C | 11 | 3 | 2 |
 | D | 5 | 4 | 3 |
 | E | 3 | 2 | 1 |
 
-The back-test replays the jobs in time order. At each priced job with at least ten earlier jobs (36 jobs, each with
-exactly one supplier who priced), it ranks suppliers using only jobs, requests and replies dated before that job,
-then checks where the supplier who priced landed:
+The back-test replays the jobs in time order. At each priced job with at least ten earlier jobs (90 jobs), it ranks
+suppliers using only jobs, requests and replies dated before that job, then checks where the suppliers who priced
+landed:
 
 | Ranking (earlier mail only) | Top 1 | Top 3 | Top 5 |
 |---|---|---|---|
-| How often the desk asked each supplier | 72% | 89% | 100% |
-| Same-customer history first | 72% | 89% | 100% |
-| Similar earlier requests (word overlap) | 72% | 89% | 100% |
+| How often the desk asked each supplier | 91% | 96% | 100% |
+| Same-customer history first | 91% | 96% | 100% |
+| Similar earlier requests (word overlap) | 91% | 96% | 100% |
 
-On this desk, smarter rankings add nothing: the panel is small and stable, and the right move is to ask it. The
-information an agent needs for supplier recall, the part of the LogiBench score worth 40 points, is sitting in the
-desk's history. An agent without a memory has to rediscover it through `search_mail`, one query at a time.
+95% Wilson intervals: top 1, 83–95%; top 3, 89–98%. This desk sends most requests to one supplier: 82 of the 90 jobs
+went to A alone, and A priced 91 of the 128 requests it got. Smarter rankings add nothing, because the panel is small
+and stable. Courier jobs are the exception, sent to several suppliers at once, and that is where the choice matters;
+the live case is one. The information an agent needs for supplier recall, worth 40 points of the LogiBench score, is
+in the desk's history.
+
+### The first version of this memory was wrong, and an agent believed it
+
+The memory in the frozen protocol was built by grouping jobs on exact subjects, before the appended
+references were noticed. It undercounted A badly, at 28 priced of 143 asked instead of 91 of 128. It also listed A as "no price" on
+this customer's previous DDP courier job, which A had quoted the next morning under a subject ending `SDRO-231143`.
+The first desk-memory run then asked B, C and D and left out A, the desk's main supplier and the one that priced the
+live job. The bare run read the raw threads itself and asked A, B and C, which is what the desk did. Before the fix
+the same back-test read 72% / 89% / 100% on 36 jobs.
+
+The fix is `job_families()` in `bench/desk_memory.py`. A hand check found that 15 of 15 randomly sampled new links are
+the supplier's quote for that job, each within hours of the request. `--linking exact` still reproduces the frozen
+memory byte for byte. The corrected memory also labels requests whose reply window was still open at the cutoff as
+"no price yet". It runs as a separate follow-up arm, registered in [`runs/PROTOCOL.md`](runs/PROTOCOL.md) before it
+ran and reported apart from the frozen arms.
 
 `bench/desk_memory.py compile` turns the same history into the memory the agent reads (about 1,200 words): the panel
 with the addresses the desk writes to and the people who send the offers, each customer's earlier requests with the
