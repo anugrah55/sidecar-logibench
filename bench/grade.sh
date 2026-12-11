@@ -27,7 +27,8 @@ set -a
 . "$root/.env.judge"
 set +a
 case "${ANTHROPIC_API_KEY:-}" in
-  sk-ant-api*) ;;
+  sk-ant-oat*) echo ".env.judge holds a Claude subscription login token; the judge needs a Console API key" >&2; exit 4 ;;
+  sk-ant-*) ;;
   *) echo ".env.judge has no Anthropic API key" >&2; exit 4 ;;
 esac
 
