@@ -96,3 +96,5 @@ seeing one run of this case.
   is then graded with `JUDGE_MODEL=claude-haiku-5-5`, so all scores in the comparison come from one judge; the
   Opus grade of bare-1 is kept as a single cross-check. Budget raised from 9 to 10 calls to grade all eight runs
   with Haiku (about $0.01 a call). test.sh also keeps REVIEW.json and SCORE.json (logging only).
+- 2026-12-12 03:40 IST: all eight runs graded with Haiku 5.5 (8 calls, $0.09); with the two Opus calls, 10 calls and
+  about $0.87 in all. The answer key was opened only after every run had a score. Results are in README section 2.
