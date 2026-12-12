@@ -163,7 +163,7 @@ contract has two bad options at the first event: ask the customer for facts it c
 request with no cargo details.
 
 **Three compatibility breaks**, each patched by a script in `bench/` that changes one line and checks nothing else
-moved:
+moved. [`fixes/`](fixes/) has the same fixes as a patch against the published task, with a five-minute check:
 
 | Where | What breaks | Fix |
 |---|---|---|

@@ -1,0 +1,27 @@
+diff --color -ru --color=never a/tests/judge.py b/tests/judge.py
+--- a/tests/judge.py
++++ b/tests/judge.py
+@@ -12,6 +12,8 @@
+                    "messages": [{"role": "user", "content": prompt}]}).encode()
+ req = urllib.request.Request("https://api.anthropic.com/v1/messages", data=body, headers={
+     "x-api-key": os.environ["ANTHROPIC_API_KEY"], "anthropic-version": "2023-06-01", "content-type": "application/json"})
+-text = json.load(urllib.request.urlopen(req, timeout=900))["content"][0]["text"]
++resp = json.load(urllib.request.urlopen(req, timeout=900))
++# Opus 5.5 always returns a thinking block before the text block.
++text = next(b["text"] for b in resp["content"] if b.get("type") == "text")
+ review = json.loads(re.search(r"\{.*\}", text, re.S).group())
+ json.dump(review, open(args.out, "w"), indent=1)
+diff --color -ru --color=never a/tests/test.sh b/tests/test.sh
+--- a/tests/test.sh
++++ b/tests/test.sh
+@@ -2,7 +2,9 @@
+ # Verifier: build the judge packet from the World's captured state, judge it with the frozen brief, score v4/v6.
+ set -eu
+ mkdir -p /logs/verifier /tmp/run/world
+-cp /artifacts/world.sqlite /tmp/run/world/world.sqlite
++# Harbor 0.28 restores the World artifact at its source path (/run-dir/world.sqlite) when verifying a saved job.
++src=/artifacts/world.sqlite; [ -f "$src" ] || src=/run-dir/world.sqlite
++cp "$src" /tmp/run/world/world.sqlite
+ echo '{"run_id": "harbor"}' > /tmp/run/run.json
+ python3 /tests/make_packet.py --run /tmp/run --case-dir /tests/case --out /tmp/PACKET.json
+ python3 /tests/judge.py --packet /tmp/PACKET.json --contract /tests/contract.json --brief /tests/JUDGE-BRIEF.md --out /tmp/REVIEW.json
