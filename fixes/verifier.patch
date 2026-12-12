@@ -19,7 +19,7 @@ diff --color -ru --color=never a/tests/test.sh b/tests/test.sh
  set -eu
  mkdir -p /logs/verifier /tmp/run/world
 -cp /artifacts/world.sqlite /tmp/run/world/world.sqlite
-+# Harbor 0.28 restores the World artifact at its source path (/run-dir/world.sqlite) when verifying a saved job.
++# Harbor 0.28 puts the World artifact in the separate verifier at its source path, /run-dir/world.sqlite.
 +src=/artifacts/world.sqlite; [ -f "$src" ] || src=/run-dir/world.sqlite
 +cp "$src" /tmp/run/world/world.sqlite
  echo '{"run_id": "harbor"}' > /tmp/run/run.json

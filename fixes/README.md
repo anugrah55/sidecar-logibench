@@ -13,15 +13,23 @@ cd dl/nidaba-courier-pune-kuwait && patch -p1 < verifier.patch    # changes two 
 
 `judge.py` reads the review from `["content"][0]["text"]`. Its default model, `claude-opus-5-5`, always thinks, and
 its response starts with a `thinking` block, so the line raises `KeyError: 'text'` after the API call has been paid
-for (seen here on a 66,966-token judge call). The patch takes the first `text` block instead. Prompt, model,
+for (seen here on a 66,966-token judge call: `KeyError: 'text'`). The patch takes the first `text` block instead. Prompt, model,
 `max_tokens` and parsing of the review are unchanged.
 
-## 2. `test.sh` cannot find the run's state when a saved job is graded
+## 2. `test.sh` cannot find the run's state
 
-`test.sh` copies `/artifacts/world.sqlite`. `harbor job regrade` in Harbor 0.28.0 restores the task's declared
-artifact (`source = "/run-dir/world.sqlite"`) at that source path, so `cp` fails, `set -e` stops the script, and
-`judge.py` never runs (six of six trials here). The patch keeps `/artifacts/world.sqlite` and falls back to
-`/run-dir/world.sqlite`. Verification inside `harbor run` itself was not tested.
+`test.sh` copies `/artifacts/world.sqlite`. The task runs its verifier in a separate environment
+(`environment_mode = "separate"`), and Harbor 0.28.0 puts the declared artifact there at its source path,
+`/run-dir/world.sqlite`. So `cp` fails, `set -e` stops the script, and `judge.py` never runs. This happens in a
+normal `harbor run` and in `harbor job regrade` alike. The patch keeps `/artifacts/world.sqlite` and falls back to
+`/run-dir/world.sqlite`.
+
+Checked with Harbor's no-op agent and a dummy API key, so no model was called and nothing was billed:
+
+| Verifier files | Normal `harbor run` | `harbor job regrade` of a saved job |
+|---|---|---|
+| As published | stops at `cp: cannot stat '/artifacts/world.sqlite'` | same, 6 of 6 trials |
+| With the patch | copies the state, builds the packet, reaches the judge call (401 with the dummy key) | 9 of 9 graded with a real key |
 
 ## 3. `task.toml` does not load in Harbor 0.28.0
 
