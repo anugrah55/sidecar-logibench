@@ -98,3 +98,13 @@ seeing one run of this case.
   with Haiku (about $0.01 a call). test.sh also keeps REVIEW.json and SCORE.json (logging only).
 - 2026-12-12 03:40 IST: all eight runs graded with Haiku 5.5 (8 calls, $0.09); with the two Opus calls, 10 calls and
   about $0.87 in all. The answer key was opened only after every run had a score. Results are in README section 2.
+- 2026-12-12 06:20–06:50 IST: checks of the task breaks, with no API cost. A fresh download of the published task has
+  unchanged `tests/test.sh` and `tests/judge.py` (same sha256 as above). Harbor 0.28.0's `TaskConfig` rejects its
+  task.toml ("MCP HTTP header 'Authorization' must reference credentials as ${VAR}…") and accepts the patched one.
+  Two `harbor run`s with the no-op agent and a dummy `ANTHROPIC_API_KEY`: with the published verifier, test.sh stops at
+  `cp: cannot stat '/artifacts/world.sqlite'` in a normal run too (the task's verifier is `environment_mode =
+  "separate"`); with `fixes/verifier.patch`, it copies the state, builds the packet and reaches the judge call, which
+  returns 401 for the dummy key.
+- 2026-12-12: correction. The supplier comparison now counts the first events of the two runs cut short by the usage
+  limit (both skipped A): 0 of 4 with the memory against 4 of 6 without, Fisher p ≈ 0.08. An earlier README version
+  reported only completed runs (4 of 4, p ≈ 0.03). The GST passage now states the arithmetic only.

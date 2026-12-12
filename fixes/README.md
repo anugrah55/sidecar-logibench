@@ -29,7 +29,7 @@ Checked with Harbor's no-op agent and a dummy API key, so no model was called an
 | Verifier files | Normal `harbor run` | `harbor job regrade` of a saved job |
 |---|---|---|
 | As published | stops at `cp: cannot stat '/artifacts/world.sqlite'` | same, 6 of 6 trials |
-| With the patch | copies the state, builds the packet, reaches the judge call (401 with the dummy key) | 9 of 9 graded with a real key |
+| With the patch | copies the state, builds the packet, reaches the judge call (401 with the dummy key) | 9 of 9 graded with a real key, using `bench/patch_verifier.py`, which reads `/run-dir/world.sqlite` directly (the path the fallback resolves to) |
 
 ## 3. `task.toml` does not load in Harbor 0.28.0
 

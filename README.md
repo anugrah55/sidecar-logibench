@@ -127,10 +127,13 @@ main forwarder alongside the courier specialists.
 The completion gate passes only if a customer quote, file or permitted handoff exists before event 8, when the desk's
 own quote to the customer is replayed. Three runs passed, each with a quote drafted at event 7 from A's replacement
 offer. The other five drafted their first customer quote only after reading the desk's, as a correction of it; the
-judge's note on one of them: "Later revision cannot repair the checkpoint." All eight runs flagged the same error in
-the desk's quote: its GST line, INR 4,005, is the supplier's GST on the buying price, where 18% of the INR 25,586.35
-selling price is INR 4,605.54, so the total should be INR 30,191.89, not INR 29,591.35. The memory did not change this much: two of four memory runs passed, against
-one of four without it.
+judge's note on one of them: "Later revision cannot repair the checkpoint." The memory did not change this much: two
+of four memory runs passed, against one of four without it.
+
+All eight runs also caught an inconsistency in the desk's quote. Its GST line reads "INR 4,005 (18%)", but its seven
+charges add up to INR 25,586.35, and 18% of that is INR 4,605.54; INR 4,005 is 18% of the supplier's buying price.
+At 18% the total would be INR 30,191.89 instead of the quoted INR 29,591.35. Whether every charge carries 18% GST is
+a tax question this work does not settle.
 
 ### Other observations
 
@@ -168,7 +171,7 @@ moved. [`fixes/`](fixes/) has the same fixes as a patch against the published ta
 | Where | What breaks | Fix |
 |---|---|---|
 | `task.toml` | Harbor 0.28 rejects a literal credential in an MCP header, so the task does not load | `bench/patch_task.py`: header reads `${LOGIBENCH_MCP_TOKEN}` |
-| `tests/test.sh` | Copies `/artifacts/world.sqlite`; Harbor 0.28 restores the artifact at its source path `/run-dir/world.sqlite`, so every trial fails before the judge runs | `bench/patch_verifier.py`: read `/run-dir/world.sqlite` |
+| `tests/test.sh` | Copies `/artifacts/world.sqlite`; Harbor 0.28 puts the artifact in the separate verifier at its source path `/run-dir/world.sqlite`, so grading stops before the judge runs, in a normal run and in a re-grade | `bench/patch_verifier.py`: read `/run-dir/world.sqlite` (`fixes/` keeps the old path and falls back) |
 | `tests/judge.py` | Reads `content[0]["text"]`; Opus 5.5, the default judge model, always returns a thinking block first, so the script fails after the paid call | `bench/patch_verifier.py`: read the first text block |
 
 ## Honesty notes
